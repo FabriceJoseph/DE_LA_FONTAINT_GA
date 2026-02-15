@@ -1,0 +1,335 @@
+<!doctype html>
+<head>
+  <title>De La Fontaine Genetic Algorithm</title>
+</head>
+<body>
+  <div style="display: flex; flex-direction: column">
+    <div style="display: flex; gap: 4px">
+      <div style="display: flex; flex-direction: column; color: white">
+        <label for="input-goal">Title to find out:</label>
+        <input
+          id="input-goal"
+          onkeyup="setGoal()"
+          placeholder="le corbeau et le renard"
+        />
+      </div>
+      <div
+        style="
+          display: flex;
+          flex-direction: column;
+          color: white;
+          width: 200px;
+        "
+      >
+        <label for="input-pop">Population max:</label>
+        <input
+          id="input-pop"
+          type="number"
+          onkeyup="setMaxPop()"
+          placeholder="400"
+        />
+      </div>
+      <div
+        style="
+          display: flex;
+          flex-direction: column;
+          color: white;
+          width: 200px;
+        "
+      >
+        <label for="input-pop">Generation max:</label>
+        <input
+          id="input-gen"
+          type="number"
+          onkeyup="setMaxGen()"
+          placeholder="200"
+        />
+      </div>
+      <button onclick="init()">Init / Reset</button>
+    </div>
+    <div style="margin-top: 10px">
+      <button onclick="sort()">Sort</button>
+      <button onclick="select()">Selection</button>
+      <button onclick="mutate()">Mutate</button>
+      <button onclick="runGenerations()">Run All Generations</button>
+    </div>
+  </div>
+  <div style="display: flex; margin-top: 10px">
+    <div>
+      <div id="pop" class="display"></div>
+      <div id="select" class="display"></div>
+    </div>
+    <div id="gen" class="display"></div>
+  </div>
+</body>
+<style>
+  body {
+    background-color: black;
+  }
+
+  .display {
+    color: white;
+    font-size: large;
+  }
+
+  button {
+    padding: 1em;
+    font-size: large;
+  }
+
+  input {
+    padding: 1em;
+    font-size: large;
+  }
+</style>
+<script>
+  const chars = getChars();
+  let goal = "le corbeau et le renard";
+  let maxPopulation = 400;
+  const maxSelection = Math.floor((maxPopulation * 3) / 4);
+  let population = [];
+  let newPopulation = [];
+  let matingPool = []; // reproductive group
+  let maxNumberOfGeneration = 200;
+  let currentGeneration = 0;
+  let finished = false;
+  let intervalId = null;
+  let runGenerationsIntervalId = null;
+
+  function setGoal() {
+    reset();
+    const input = document.getElementById("input-goal");
+    if (input.value !== "") {
+      goal = input.value;
+    } else {
+      goal = "le corbeau et le renard";
+    }
+  }
+
+  function setMaxPop() {
+    reset();
+    const input = document.getElementById("input-pop");
+    if (input.value !== "") {
+      maxPopulation = input.value;
+    } else {
+      maxPopulation = 400;
+    }
+  }
+
+  function setMaxGen() {
+    reset();
+    const input = document.getElementById("input-gen");
+    if (input.value !== "") {
+      maxNumberOfGeneration = input.value;
+    } else {
+      maxNumberOfGeneration = 200;
+    }
+  }
+
+  function reset() {
+    clearInterval(intervalId);
+    clearInterval(runGenerationsIntervalId);
+    finished = false;
+    currentGeneration = 0;
+    population = [];
+    newPopulation = [];
+  }
+
+  function getChars() {
+    let chars = [];
+    for (let i = 32; i < 127; i++) {
+      chars.push(String.fromCharCode(i));
+    }
+    return chars;
+  }
+
+  function pickChar() {
+    return chars[Math.floor(Math.random() * 95)];
+  }
+
+  function individual() {
+    let individu = [];
+    for (let i = 0; i < goal.length; i++) {
+      individu[i] = pickChar();
+    }
+    return individu;
+  }
+  function increaseGeneration() {
+    finished = false;
+    maxNumberOfGeneration += 100;
+  }
+
+  function init() {
+    reset();
+    for (let i = 0; i < maxPopulation; i++) {
+      population.push(individual());
+    }
+    loop();
+  }
+
+  function loop() {
+    intervalId = setInterval(
+      function (population) {
+        displayPopulation(population);
+      },
+      100,
+      population,
+    );
+  }
+
+  function sort() {
+    population.sort(compareScore);
+  }
+
+  function populateMatingPool() {
+    matingPool = [];
+    let sum = 0;
+    for (let i = 0; i < population.length; i++) {
+      sum += score(population[i]);
+    }
+    for (let i = 0; i < population.length; i++) {
+      matingPool.push(score(population[i]) / sum);
+    }
+  }
+
+  function pickFromMatingPool() {
+    if (!population.length) return;
+
+    // see coding train: https://youtu.be/ETphJASzYes?si=RGWN_lZ_YyKmIHF0
+    let index = 0;
+    let random = Math.random();
+
+    while (random > 0) {
+      random -= matingPool[index];
+      index++;
+    }
+
+    if (index > 0) index--;
+
+    return population[index];
+  }
+
+  function select() {
+    if (!population.length) return;
+
+    // populate the mating pool
+    populateMatingPool();
+
+    for (let i = 1; i < maxSelection; i++) {
+      let parentA = pickFromMatingPool();
+      let parentB = pickFromMatingPool();
+      let breakpoint = Number.parseInt(Math.random() * goal.length - 1);
+      newPopulation[i] = parentA
+        .slice(0, breakpoint)
+        .concat(parentB.slice(breakpoint, goal.length));
+    }
+
+    for (let i = maxSelection; i < maxPopulation; i++) {
+      newPopulation[i] = individual();
+    }
+
+    // replace population
+    for (let i = 1; i < newPopulation.length; i++) {
+      population[i] = newPopulation[i];
+    }
+    newPopulation = [];
+    currentGeneration++;
+  }
+
+  function mutate() {
+    if (!population.length) return;
+
+    for (let j = 0; j < maxSelection; j++) {
+      if (Math.random() < 0.5) {
+        let randomIndex = Number.parseInt(
+          Math.random() * population[j].length - 1,
+        );
+        population[j][randomIndex] = pickChar();
+      }
+    }
+  }
+
+  function runGenerations() {
+    if (!population.length) return;
+
+    runGenerationsIntervalId = setInterval(function () {
+      sort();
+      if (!finished && currentGeneration < maxNumberOfGeneration) {
+        if (score(population[0]) === score(goal)) {
+          finished = true;
+          clearInterval(runGenerationsIntervalId);
+        } else {
+          select();
+          mutate();
+        }
+      } else {
+        clearInterval(runGenerationsIntervalId);
+      }
+    }, 1);
+  }
+
+  function compareScore(ind1, ind2) {
+    if (score(ind1) < score(ind2)) return 1;
+    if (score(ind1) > score(ind2)) return -1;
+    return 0;
+  }
+
+  function score(ind) {
+    if (!ind) return 0;
+
+    let correct = 0;
+    let includedChars = [];
+    for (let i = 0; i < ind.length; i++) {
+      if (ind[i] === goal[i]) {
+        correct++;
+      }
+
+      if (goal.includes(ind[i]) && !includedChars.includes(ind[i])) {
+        includedChars.push(ind[i]);
+      }
+    }
+    return Math.pow(correct, 5) + Math.pow(includedChars.length, 2);
+  }
+
+  function displayPopulation(pop) {
+    document.getElementById("select").innerHTML = "";
+
+    let div = document.getElementById("pop");
+    div.innerHTML = "";
+
+    if (finished || currentGeneration >= maxNumberOfGeneration) {
+      let div2 = document.createElement("div");
+      div2.style = "font-size:20px; font-style:italic;";
+      div2.innerHTML = 'Best title: "' + population[0].join("") + '"';
+      div.appendChild(div2);
+    }
+
+    let ol = document.createElement("ol");
+    for (let i = 0; i < pop.length; i++) {
+      let li = document.createElement("li");
+      li.innerHTML =
+        pop[i].join("") + " <span>(score = " + score(pop[i]) + ")</span>";
+      ol.appendChild(li);
+    }
+
+    div.appendChild(ol);
+
+    div = document.getElementById("gen");
+    div.innerHTML = currentGeneration + " generations";
+  }
+
+  function displaySelected(pop) {
+    let div = document.getElementById("select");
+    div.innerHTML = "";
+
+    let ol = document.createElement("ol");
+    for (let i = 0; i < maxSelection; i++) {
+      let li = document.createElement("li");
+      li.innerHTML =
+        pop[i].join("") + " <span>(score = " + score(pop[i]) + ")</span>";
+      ol.appendChild(li);
+    }
+
+    div.appendChild(ol);
+  }
+</script>
